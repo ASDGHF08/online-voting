@@ -3,172 +3,121 @@
 
 ---
 
+## Features
+
+| Feature | Description |
+|---|---|
+| Multiple Elections | Create and manage separate elections independently |
+| Candidate Photos | Upload and display photos on the ballot screen |
+| Audit Log | Every admin action is recorded with a timestamp |
+| PDF Vote Receipt | Voters can download a PDF receipt after voting |
+| OTP Verification | One-time password sent to voter's email before voting |
+| Role-based access | Admin and Voter have separate login flows |
+| One vote per voter | Enforced by DB UNIQUE constraint + transaction |
+
+---
+
 ## Quick Start
 
 ### 1. Database Setup
-
-Create the database in PostgreSQL, then run the schema script:
-
 ```bash
-# In psql or pgAdmin — create the database first (one-time)
-CREATE DATABASE voting_system;
+# Create DB
+psql -U postgres -c "CREATE DATABASE voting_system;"
 
-# Then run the schema (from terminal)
+# Run schema
 psql -U postgres -d voting_system -f sql/schema.sql
 ```
 
-Or open `sql/schema.sql` in **pgAdmin → Query Tool** (connected to `voting_system`) and execute it.
-
-A default admin account is inserted automatically:
-
-| Username | Password  |
-|----------|-----------|
-| `admin`  | `admin123`|
-
-### 2. Configure Database Credentials
-
-Open `src/votingsystem/db/DBConnection.java` and update:
-
+### 2. Configure Credentials
+**`src/backend/db/DBConnection.java`**
 ```java
 private static final String URL      = "jdbc:postgresql://localhost:5432/voting_system";
-private static final String USER     = "postgres";   // your PostgreSQL username
-private static final String PASSWORD = "";           // your PostgreSQL password
+private static final String USER     = "postgres";
+private static final String PASSWORD = "your_password";
 ```
 
-### 3. Add PostgreSQL JDBC Driver JAR
+**`src/backend/util/OtpUtil.java`** (for OTP emails)
+```java
+private static final String SENDER_EMAIL    = "youremail@gmail.com";
+private static final String SENDER_PASSWORD = "your_gmail_app_password";
+```
 
-Download **postgresql-\*.jar** from:  
-https://jdbc.postgresql.org/download/
+### 3. Add Required JARs to `lib/`
 
-Place the `.jar` file inside the `lib/` folder.
+| JAR | Purpose | Download |
+|---|---|---|
+| `postgresql-*.jar` | PostgreSQL JDBC driver | https://jdbc.postgresql.org/download/ |
+| `javax.mail-*.jar` | OTP email sending | https://eclipse-ee4j.github.io/mail/ |
+| `kernel-*.jar` | iText7 PDF (core) | https://mvnrepository.com/artifact/com.itextpdf/itext7-core |
+| `layout-*.jar` | iText7 PDF (layout) | same as above |
+| `commons-*.jar` | iText7 PDF (commons) | same as above |
+| `io-*.jar` | iText7 PDF (io) | same as above |
 
 ### 4. Build & Run
-
-**Windows:**
 ```
-build.bat    ← compiles and packages VotingSystem.jar
-run.bat      ← launches the application
+build.bat    ← compile + package
+run.bat      ← launch the app
 ```
 
-**Linux / macOS:**
-```bash
-chmod +x build.sh
-./build.sh
-java -cp "VotingSystem.jar:lib/<postgresql-driver>.jar" votingsystem.Main
+Or compile manually:
+```powershell
+javac -cp "lib\*" -d out $(Get-ChildItem -Recurse src -Filter *.java | Select-Object -ExpandProperty FullName)
+java -cp "out;lib\*" Main
 ```
-
-**From an IDE (NetBeans / Eclipse / IntelliJ):**
-1. Create a new Java project pointing at the `src/` folder.
-2. Add `lib/postgresql-*.jar` to the project's classpath / libraries.
-3. Set `votingsystem.Main` as the main class.
-4. Run.
 
 ---
 
 ## Project Structure
 
 ```
-Online-Voting Application/
-├── src/
-│   └── votingsystem/
-│       ├── Main.java                        ← Entry point
-│       ├── db/
-│       │   └── DBConnection.java            ← JDBC connection manager
-│       ├── model/
-│       │   ├── Admin.java
-│       │   ├── Voter.java
-│       │   ├── Candidate.java
-│       │   └── Vote.java
-│       ├── dao/
-│       │   ├── AdminDAO.java
-│       │   ├── VoterDAO.java
-│       │   ├── CandidateDAO.java
-│       │   ├── VoteDAO.java                 ← Transactional vote casting
-│       │   └── ElectionStatusDAO.java
-│       ├── ui/
-│       │   ├── HomeFrame.java               ← Landing / role selection
-│       │   ├── admin/
-│       │   │   ├── AdminLoginFrame.java
-│       │   │   ├── AdminDashboardFrame.java ← Sidebar + CardLayout dashboard
-│       │   │   ├── ManageCandidatesPanel.java
-│       │   │   ├── ManageVotersPanel.java
-│       │   │   └── ResultsPanel.java        ← Bar chart results
-│       │   └── voter/
-│       │       ├── VoterLoginFrame.java
-│       │       ├── VotingFrame.java         ← Ballot screen
-│       │       └── VoteConfirmationFrame.java
-│       └── util/
-│           └── UITheme.java                 ← Centralised colours & fonts
-├── sql/
-│   └── schema.sql                           ← PostgreSQL schema + seed data
-├── lib/                                     ← Place postgresql-*.jar here
-├── build.bat                                ← Windows build script
-├── run.bat                                  ← Windows run script
-└── build.sh                                 ← Linux/macOS build script
+src/
+├── Main.java
+├── backend/
+│   ├── db/         DBConnection.java
+│   ├── model/      Admin, Voter, Candidate, Vote, Election, AuditLog
+│   ├── dao/        AdminDAO, VoterDAO, CandidateDAO, VoteDAO,
+│   │               ElectionDAO, ElectionStatusDAO, AuditDAO, OtpDAO
+│   └── util/       UITheme.java, OtpUtil.java
+└── frontend/
+    ├── HomeFrame.java
+    ├── admin/      AdminLoginFrame, AdminDashboardFrame,
+    │               ManageCandidatesPanel, ManageVotersPanel, ResultsPanel
+    └── voter/      VoterLoginFrame, VotingFrame, VoteConfirmationFrame
+
+photos/
+└── candidates/     ← uploaded candidate photos stored here
+
+sql/
+└── schema.sql      ← run this first
+lib/                ← place all JARs here
 ```
 
 ---
 
-## Application Flow
+## Admin Default Login
+
+| Username | Password |
+|---|---|
+| `admin` | `admin123` |
+
+---
+
+## Voter Login Flow (with OTP)
 
 ```
-HomeFrame  (role selection)
-    │
-    ├─── Admin ──► AdminLoginFrame
-    │                   │
-    │             AdminDashboardFrame
-    │               ├── ManageCandidatesPanel   (Add / Edit / Delete)
-    │               ├── ManageVotersPanel        (Register / Edit / Delete)
-    │               ├── ResultsPanel             (Live results + bar chart)
-    │               └── Election Control sidebar (Start / End / Reset)
-    │
-    └─── Voter ──► VoterLoginFrame
-                        │  (checks election ONGOING + not already voted)
-                   VotingFrame  (ballot)
-                        │  (transactional vote)
-                   VoteConfirmationFrame  (receipt)
+1. Enter username + password
+2. System checks election is ONGOING
+3. Credentials verified
+4. OTP sent to voter's email
+5. Voter enters 6-digit code (3 attempts, 5-min expiry)
+6. Ballot screen opens
+7. Vote cast + PDF receipt downloadable
 ```
 
 ---
 
-## Technologies
+## Gmail App Password Setup (for OTP)
 
-| Technology    | Purpose                    |
-|---------------|----------------------------|
-| Java 11+      | Application development    |
-| Java Swing    | Desktop GUI                |
-| JDBC          | Database connectivity      |
-| PostgreSQL 14+| Relational database        |
-
----
-
-## Key PostgreSQL Differences (vs MySQL)
-
-| Feature            | MySQL              | PostgreSQL (this project) |
-|--------------------|--------------------|---------------------------|
-| Auto-increment     | `AUTO_INCREMENT`   | `SERIAL`                  |
-| Date/time type     | `DATETIME`         | `TIMESTAMP`               |
-| Upsert / ignore    | `ON DUPLICATE KEY UPDATE` | `ON CONFLICT DO NOTHING` |
-| Generated key      | `RETURN_GENERATED_KEYS` | `RETURNING id` clause |
-| JDBC driver class  | `com.mysql.cj.jdbc.Driver` | `org.postgresql.Driver` |
-| JDBC URL           | `jdbc:mysql://...` | `jdbc:postgresql://...`   |
-
----
-
-## Security Features
-
-- Role-based access (Admin vs Voter).
-- Each voter can vote **exactly once** (enforced by DB `UNIQUE` constraint + transaction).
-- Voting blocked when election is `NOT_STARTED` or `ENDED`.
-- Admin election reset clears all vote data atomically.
-- Input validation on all forms before any DB write.
-
----
-
-## Default Credentials
-
-| Role  | Username | Password  |
-|-------|----------|-----------|
-| Admin | `admin`  | `admin123`|
-
-Change the admin password from the dashboard after first login.
+1. Go to Google Account → Security → 2-Step Verification → App Passwords
+2. Create a new App Password (select "Mail" + "Windows Computer")
+3. Copy the 16-character password into `OtpUtil.java`

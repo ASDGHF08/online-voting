@@ -9,7 +9,7 @@ SRC="$PROJECT_ROOT/src"
 OUT="$PROJECT_ROOT/out"
 LIB="$PROJECT_ROOT/lib"
 JAR_NAME="VotingSystem.jar"
-MAIN_CLASS="votingsystem.Main"
+MAIN_CLASS="Main"
 
 echo ""
 echo " ================================================"

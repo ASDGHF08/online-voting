@@ -9,7 +9,7 @@ setlocal
 set PROJECT_ROOT=%~dp0
 set JAR_NAME=VotingSystem.jar
 set LIB=%PROJECT_ROOT%lib
-set MAIN_CLASS=votingsystem.Main
+set MAIN_CLASS=Main
 
 if not exist "%PROJECT_ROOT%%JAR_NAME%" (
     echo  [ERROR] %JAR_NAME% not found. Please run build.bat first.

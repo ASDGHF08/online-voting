@@ -1,16 +1,11 @@
 -- ============================================================
---  Online Voting Management System - Database Schema
+--  Online Voting Management System - Database Schema v2
 --  Database: PostgreSQL
+--  Features: Multiple Elections, Candidate Photos,
+--            Audit Log, OTP Verification
 -- ============================================================
 
--- Run this file against your PostgreSQL server:
---   psql -U postgres -f sql/schema.sql
--- Or paste into pgAdmin's Query Tool.
-
--- Create database (run separately as superuser if it doesn't exist yet)
 -- CREATE DATABASE voting_system;
-
--- Connect to the database before running the rest:
 -- \c voting_system
 
 -- ----------------------------------------------------------------
@@ -22,10 +17,25 @@ CREATE TABLE IF NOT EXISTS admin (
     password  VARCHAR(100) NOT NULL
 );
 
--- Default admin account  (username: admin / password: admin123)
 INSERT INTO admin (username, password)
 VALUES ('admin', 'admin123')
 ON CONFLICT (username) DO NOTHING;
+
+-- ----------------------------------------------------------------
+-- Table: elections  (NEW — supports multiple elections)
+-- ----------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS elections (
+    election_id   SERIAL       PRIMARY KEY,
+    election_name VARCHAR(200) NOT NULL,
+    status        VARCHAR(20)  NOT NULL DEFAULT 'NOT_STARTED',
+    -- Values: NOT_STARTED | ONGOING | ENDED
+    created_at    TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+-- Default first election
+INSERT INTO elections (election_name, status)
+VALUES ('General Election 2024', 'NOT_STARTED')
+ON CONFLICT DO NOTHING;
 
 -- ----------------------------------------------------------------
 -- Table: voters
@@ -40,38 +50,49 @@ CREATE TABLE IF NOT EXISTS voters (
 );
 
 -- ----------------------------------------------------------------
--- Table: candidates
+-- Table: candidates  (photo_path added for candidate photos)
 -- ----------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS candidates (
     candidate_id   SERIAL       PRIMARY KEY,
+    election_id    INT          NOT NULL REFERENCES elections(election_id) ON DELETE CASCADE,
     candidate_name VARCHAR(100) NOT NULL,
     party          VARCHAR(100) NOT NULL,
     position       VARCHAR(100) NOT NULL,
+    photo_path     VARCHAR(500),          -- file path to candidate photo
     votes          INT          NOT NULL DEFAULT 0
 );
 
 -- ----------------------------------------------------------------
--- Table: votes
+-- Table: votes  (linked to elections)
 -- ----------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS votes (
     vote_id      SERIAL    PRIMARY KEY,
-    voter_id     INT       NOT NULL,
-    candidate_id INT       NOT NULL,
+    election_id  INT       NOT NULL REFERENCES elections(election_id) ON DELETE CASCADE,
+    voter_id     INT       NOT NULL REFERENCES voters(voter_id)       ON DELETE CASCADE,
+    candidate_id INT       NOT NULL REFERENCES candidates(candidate_id) ON DELETE CASCADE,
     vote_time    TIMESTAMP NOT NULL DEFAULT NOW(),
-    CONSTRAINT fk_votes_voter     FOREIGN KEY (voter_id)     REFERENCES voters(voter_id)         ON DELETE CASCADE,
-    CONSTRAINT fk_votes_candidate FOREIGN KEY (candidate_id) REFERENCES candidates(candidate_id) ON DELETE CASCADE,
-    CONSTRAINT uq_one_vote_per_voter UNIQUE (voter_id)
+    CONSTRAINT uq_one_vote_per_voter_per_election UNIQUE (election_id, voter_id)
 );
 
 -- ----------------------------------------------------------------
--- Table: election_status  (single-row control table)
+-- Table: audit_log  (NEW — logs every admin action)
 -- ----------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS election_status (
-    id     INT         PRIMARY KEY DEFAULT 1,
-    status VARCHAR(20) NOT NULL DEFAULT 'NOT_STARTED'
-    -- Values: NOT_STARTED | ONGOING | ENDED
+CREATE TABLE IF NOT EXISTS audit_log (
+    log_id      SERIAL       PRIMARY KEY,
+    admin_id    INT          REFERENCES admin(admin_id) ON DELETE SET NULL,
+    action      VARCHAR(100) NOT NULL,   -- e.g. "ADD_CANDIDATE", "DELETE_VOTER"
+    description TEXT,                    -- human-readable detail
+    performed_at TIMESTAMP   NOT NULL DEFAULT NOW()
 );
 
-INSERT INTO election_status (id, status)
-VALUES (1, 'NOT_STARTED')
-ON CONFLICT (id) DO NOTHING;
+-- ----------------------------------------------------------------
+-- Table: otp_codes  (NEW — for voter email OTP verification)
+-- ----------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS otp_codes (
+    otp_id     SERIAL       PRIMARY KEY,
+    voter_id   INT          NOT NULL REFERENCES voters(voter_id) ON DELETE CASCADE,
+    otp_code   VARCHAR(6)   NOT NULL,
+    created_at TIMESTAMP    NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMP    NOT NULL DEFAULT (NOW() + INTERVAL '5 minutes'),
+    is_used    BOOLEAN      NOT NULL DEFAULT FALSE
+);
